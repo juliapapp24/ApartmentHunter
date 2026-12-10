@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apartment Hunter</title>
+<link rel="stylesheet" href="/static/app.css?v=1.0.1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">🏠</span>
+    <div>
+      <h1>Apartment Hunter</h1>
+      <div class="sub">Brooklyn &amp; Queens rentals · StreetEasy · Zillow · Redfin</div>
+    </div>
+  </div>
+  <div class="status" id="lastRefresh"></div>
+  <div class="actions">
+    <button id="refreshBtn" class="btn primary">↻ Refresh listings</button>
+    <button id="settingsBtn" class="btn ghost icon" title="Settings">⚙</button>
+  </div>
+</header>
+
+<div id="captcha" class="banner warn hidden"></div>
+
+<section id="progress" class="progress hidden">
+  <div class="progress-row">
+    <div class="spinner"></div>
+    <div class="progress-text"><strong id="progPhase"></strong> <span id="progMsg"></span></div>
+    <div class="progress-counts" id="progCounts"></div>
+    <button id="logToggle" class="btn small ghost">Log</button>
+    <button id="stopBtn" class="btn small danger">Stop</button>
+  </div>
+  <div class="bar"><div id="progBar"></div></div>
+  <pre id="progLog" class="log hidden"></pre>
+</section>
+
+<main class="layout">
+  <aside class="sidebar">
+    <section class="panel">
+      <h2>Monthly rent</h2>
+      <div class="price-inputs">
+        <label>$<input id="priceMin" type="number" step="50" min="0" inputmode="numeric"></label>
+        <span class="muted">to</span>
+        <label>$<input id="priceMax" type="number" step="50" min="0" inputmode="numeric"></label>
+      </div>
+      <div class="dual-range">
+        <div class="track"><div id="rangeFill" class="fill"></div></div>
+        <input id="rangeMin" type="range" min="500" max="10000" step="50" aria-label="Minimum rent">
+        <input id="rangeMax" type="range" min="500" max="10000" step="50" aria-label="Maximum rent">
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Boroughs &amp; sites</h2>
+      <div class="checks" id="boroughChecks"></div>
+      <div class="checks" id="sourceChecks"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Query</h2>
+        <button id="helpBtn" class="btn tiny ghost">Syntax help</button>
+      </div>
+      <textarea id="query" spellcheck="false" rows="6" placeholder="e.g. (beds == 1 AND has(den, office)) OR beds == 2"></textarea>
+      <div id="queryMsg" class="query-msg"></div>
+      <div class="row">
+        <button id="applyBtn" class="btn primary small">Apply</button>
+        <span class="muted kbd-hint">or ⌘/Ctrl + Enter</span>
+        <select id="examples" class="grow"><option value="">Examples…</option></select>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Saved filters</h2>
+        <button id="newFilterBtn" class="btn tiny ghost">+ New</button>
+      </div>
+      <p class="hint">Use them in the query as <code>@name</code> and join with AND / OR / XOR / NOT, e.g.
+        <code>(@one_bed_plus OR @two_bed) AND @laundry</code></p>
+      <ul id="filterList" class="filter-list"></ul>
+      <form id="filterForm" class="filter-form hidden" autocomplete="off">
+        <input id="filterName" placeholder="name, e.g. two_bed" maxlength="40">
+        <textarea id="filterExpr" rows="3" spellcheck="false" placeholder="beds == 2 AND has(dishwasher)"></textarea>
+        <div id="filterErr" class="query-msg"></div>
+        <div class="row">
+          <button type="submit" class="btn primary small">Save filter</button>
+          <button type="button" id="filterCancel" class="btn small ghost">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>View</h2>
+      <label class="field">Sort by
+        <select id="sort">
+          <option value="newest">Newest</option>
+          <option value="price_asc">Price: low to high</option>
+          <option value="price_desc">Price: high to low</option>
+          <option value="photos">Most photos</option>
+          <option value="beds">Most bedrooms</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="includePending"> Show possible matches (details still loading)</label>
+      <label class="check"><input type="checkbox" id="favoritesOnly"> Favorites only</label>
+      <label class="check"><input type="checkbox" id="showHidden"> Show hidden listings</label>
+    </section>
+  </aside>
+
+  <section class="results">
+    <div id="summary" class="summary"></div>
+    <div id="empty" class="empty hidden"></div>
+    <div id="grid" class="grid"></div>
+    <div id="moreWrap" class="more hidden"><button id="moreBtn" class="btn">Show more</button></div>
+    <div id="pendingWrap" class="hidden">
+      <h3 class="section-title">Possible matches
+        <span class="muted">— their full descriptions haven't been downloaded yet, so keywords/amenities can't be checked.
+        Refresh fetches them, or open one to load it now.</span></h3>
+      <div id="pendingGrid" class="grid pending"></div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card detail">
+    <button class="modal-close" data-close title="Close (Esc)">✕</button>
+    <div id="detailBody"></div>
+  </div>
+</div>
+
+<div id="helpModal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card help">
+    <button class="modal-close" data-close>✕</button>
+    <div id="helpBody"></div>
+  </div>
+</div>
+
+<div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card settings">
+    <button class="modal-close" data-close>✕</button>
+    <h2>Settings</h2>
+    <label class="field">Refresh automatically
+      <select id="autoRefresh">
+        <option value="0">Off</option><option value="1">Every hour</option><option value="2">Every 2 hours</option>
+        <option value="4">Every 4 hours</option><option value="6">Every 6 hours</option><option value="12">Every 12 hours</option>
+        <option value="24">Once a day</option>
+      </select>
+    </label>
+    <p class="hint">Only while this app is running.</p>
+    <label class="field">Listing details to download per refresh
+      <input id="maxDetails" type="number" min="0" max="5000" step="50">
+    </label>
+    <p class="hint">Descriptions and amenities are downloaded one listing at a time (politely spaced out), only for listings
+      that could match your query. They're kept, so later refreshes only fetch new listings.</p>
+    <label class="check"><input type="checkbox" id="showBrowser"> Show the browser window while refreshing (needed to solve captchas)</label>
+    <div class="row">
+      <button id="closeBrowserBtn" class="btn small ghost">Close the browser window now</button>
+    </div>
+    <div class="row end"><button class="btn primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<div id="lightbox" class="lightbox hidden">
+  <button class="lb-close" title="Close">✕</button>
+  <button class="lb-nav prev" title="Previous">‹</button>
+  <img id="lbImg" alt="" referrerpolicy="no-referrer">
+  <button class="lb-nav next" title="Next">›</button>
+  <div id="lbCount" class="lb-count"></div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js?v=1.0.1"></script>
+</body>
+</html>
